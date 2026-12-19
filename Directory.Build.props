@@ -11,7 +11,7 @@
   </PropertyGroup>
 
   <PropertyGroup>
-    <VersionPrefix>2.8.1</VersionPrefix>
+    <VersionPrefix>2.8.2</VersionPrefix>
     <Title>SeventyTwo.NPOI</Title>
     <Authors>SeventyTwo</Authors>
     <Owners>SeventyTwo</Owners>
