@@ -1980,7 +1980,8 @@ namespace NPOI.SS.Formula
             EnterNesting();
             try
             {
-                factor = PowerFactor();
+                // Excel gives negation higher precedence than '^': -2^2 is (-2)^2 = 4
+                factor = PercentFactor();
             }
             finally
             {
@@ -2184,7 +2185,7 @@ namespace NPOI.SS.Formula
         private int ParseErrorLiteral()
         {
             Match('#');
-            String part1 = ParseUnquotedIdentifier().ToUpper();
+            String part1 = ParseUnquotedIdentifier().ToUpperInvariant();
 
             switch (part1[0])
             {

@@ -29,6 +29,7 @@ namespace TestCases.HSSF.Model
 
     using TestCases.HSSF.UserModel;
     using TestCases.SS.Formula;
+    using TestCases.SS.Util;
     using NPOI.SS.Formula.Constant;
     using System.IO;
     using System.Globalization;
@@ -93,6 +94,23 @@ namespace TestCases.HSSF.Model
                 NPOI.SS.Formula.Functions.FreeRefFunction function = NPOI.SS.Formula.Atp.AnalysisToolPak.instance.FindFunction("iferror");
                 ClassicAssert.IsNotNull(function);
                 ClassicAssert.AreSame(NPOI.SS.Formula.Atp.AnalysisToolPak.instance.FindFunction("IFERROR"), function);
+            }
+            finally
+            {
+                System.Threading.Thread.CurrentThread.CurrentCulture = originalCulture;
+            }
+        }
+        [Test]
+        public void TestLowerCaseDivisionErrorLiteralWithTurkishCulture()
+        {
+            // In tr-TR, "div".ToUpper() is "DİV", so "#div/0!" must be read with the invariant culture
+            CultureInfo originalCulture = System.Threading.Thread.CurrentThread.CurrentCulture;
+            try
+            {
+                System.Threading.Thread.CurrentThread.CurrentCulture = CultureInfo.CreateSpecificCulture("tr-TR");
+
+                Ptg[] ptgs = ParseFormula("#div/0!");
+                ClassicAssert.AreEqual("#DIV/0!", ((ErrPtg)ptgs[0]).ToFormulaString());
             }
             finally
             {
@@ -739,6 +757,42 @@ namespace TestCases.HSSF.Model
             //  2^200% -> 2 not 1.6E58
             expClss = new Type[] { typeof(IntPtg), typeof(IntPtg), typeof(PercentPtg), typeof(PowerPtg), };
             ConfirmTokenClasses("2^200%", expClss);
+
+            // negation binds tighter than '^': -2^2 is (-2)^2 = 4, not -(2^2)
+            Ptg[] ptgs = ConfirmTokenClasses("-2^2", typeof(NumberPtg), typeof(IntPtg), typeof(PowerPtg));
+            ClassicAssert.AreEqual(-2, ((NumberPtg)ptgs[0]).Value, 0.0);
+            ConfirmTokenClasses("-A1^2", typeof(RefPtg), typeof(UnaryMinusPtg), typeof(IntPtg), typeof(PowerPtg));
+            ConfirmTokenClasses("-(2^2)", typeof(IntPtg), typeof(IntPtg), typeof(PowerPtg), typeof(ParenthesisPtg), typeof(UnaryMinusPtg));
+            ConfirmTokenClasses("-2^2^3", typeof(NumberPtg), typeof(IntPtg), typeof(PowerPtg), typeof(IntPtg), typeof(PowerPtg));
+
+            // '%' binds tighter than '^' (and the sign is applied outside the percent, as before)
+            ConfirmTokenClasses("-2%^2", typeof(IntPtg), typeof(PercentPtg), typeof(UnaryMinusPtg), typeof(IntPtg), typeof(PowerPtg));
+
+            // a sign in the exponent is part of the exponent
+            ptgs = ConfirmTokenClasses("2^-2", typeof(IntPtg), typeof(NumberPtg), typeof(PowerPtg));
+            ClassicAssert.AreEqual(-2, ((NumberPtg)ptgs[1]).Value, 0.0);
+        }
+
+        [Test]
+        public void TestNegationBindsTighterThanPower()
+        {
+            HSSFWorkbook wb = new HSSFWorkbook();
+            ICell cell = wb.CreateSheet().CreateRow(0).CreateCell(0);
+            cell.Row.CreateCell(1).SetCellValue(2);
+            HSSFFormulaEvaluator fe = new HSSFFormulaEvaluator(wb);
+
+            Utils.AssertDouble(fe, cell, "-2^2", 4);
+            Utils.AssertDouble(fe, cell, "-B1^2", 4);
+            Utils.AssertDouble(fe, cell, "-SUM(2)^2", 4);
+            Utils.AssertDouble(fe, cell, "10+-B1^2", 14);
+            Utils.AssertDouble(fe, cell, "-2^2^3", 64);
+            Utils.AssertDouble(fe, cell, "2^-2^2", 0.0625);
+            Utils.AssertDouble(fe, cell, "-2%^2", 0.0004, 1e-15);
+
+            // binary minus is below '^', and parentheses are respected
+            Utils.AssertDouble(fe, cell, "0-2^2", -4);
+            Utils.AssertDouble(fe, cell, "-(2^2)", -4);
+            Utils.AssertDouble(fe, cell, "2^-2", 0.25);
         }
 
         /* package */
